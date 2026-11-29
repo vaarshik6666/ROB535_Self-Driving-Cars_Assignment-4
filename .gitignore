@@ -1,0 +1,9 @@
+Data/
+.downloads/
+artifacts/
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
+__MACOSX/
+*.pth
+*.zip
