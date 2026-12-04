@@ -68,7 +68,6 @@ class PointNetEncoder(nn.Module):
       self.net.add_module("Lin" + str(i), nn.Linear(cs[i-1], cs[i]))
       self.net.add_module("Bn" + str(i), nn.BatchNorm1d(cs[i]))
       self.net.add_module("ReLU" + str(i), nn.ReLU())
-      self.net.add_module("ReLU" + str(i), None)
       
     if linear_out is not None:
       # TODO: Replace None with a linear layer from cs[i] to linear_out
@@ -88,7 +87,6 @@ class PointNetModule(nn.Module):
     super().__init__()
     self.enc = PointNetEncoder(cs_en)
     self.dec = PointNetEncoder(cs_dec, linear_out=num_classes)
-    self.dec = None
 
   def forward(self, x):
     B, N, C = x.shape

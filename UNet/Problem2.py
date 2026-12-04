@@ -46,7 +46,16 @@ class ImageSegmentation(Dataset):
     # And add random flipping
     # Make sure the same augmentation is applied to image and label
     def image_augmentation(self, img_mat, label_mat):
-      return img_mat, label_mat
+      H, W = img_mat.shape[:2]
+      ch, cw = (H * 3 // 4) // 4 * 4, (W * 3 // 4) // 4 * 4
+      top = np.random.randint(0, H - ch + 1)
+      left = np.random.randint(0, W - cw + 1)
+      img_mat = img_mat[top:top + ch, left:left + cw]
+      label_mat = label_mat[top:top + ch, left:left + cw]
+      if np.random.rand() < 0.5:
+        img_mat = img_mat[:, ::-1]
+        label_mat = label_mat[:, ::-1]
+      return np.ascontiguousarray(img_mat), np.ascontiguousarray(label_mat)
 
     # Return indexed item in dataset
     def __getitem__(self, index):
@@ -79,13 +88,19 @@ class ConvBlockStudent(nn.Module):
         if ds:
           self.net = nn.Sequential(
               nn.Conv2d(c_in, c_out, 2, stride=2, padding=0),
-              nn.ReLU(),
+              nn.LeakyReLU(0.1),
+              nn.BatchNorm2d(c_out),
+              nn.Conv2d(c_out, c_out, 3, stride=1, padding=1),
+              nn.LeakyReLU(0.1),
               nn.BatchNorm2d(c_out),
           )
         else:
           self.net = nn.Sequential(
               nn.Conv2d(c_in, c_out, 3, stride=1, padding=1),
-              nn.ReLU(),
+              nn.LeakyReLU(0.1),
+              nn.BatchNorm2d(c_out),
+              nn.Conv2d(c_out, c_out, 3, stride=1, padding=1),
+              nn.LeakyReLU(0.1),
               nn.BatchNorm2d(c_out),
           )
 
@@ -137,8 +152,22 @@ class UNetStudent(nn.Module):
 
 
 def IoU(targets, predictions, num_classes, ignore_index=0):
-  iou = None
-  miou = None
+  intersections = torch.zeros(num_classes, device=targets.device)
+  unions = torch.zeros_like(intersections)
+  counts = torch.zeros_like(intersections)
+  valid_mask = targets != ignore_index
+  targets = targets[valid_mask]
+  predictions = predictions[valid_mask]
+  for c in range(num_classes):
+    pred_c = predictions == c
+    targ_c = targets == c
+    intersections[c] = torch.sum(pred_c & targ_c)
+    unions[c] = torch.sum(pred_c | targ_c) + 0.00001
+    counts[c] = torch.sum(targ_c)
+  iou = intersections / unions
+  iou[counts == 0] = 1
+  keep = torch.arange(num_classes, device=targets.device) != ignore_index
+  miou = torch.mean(iou[keep])
   return iou, miou
 
 # Ensure the below steps:
